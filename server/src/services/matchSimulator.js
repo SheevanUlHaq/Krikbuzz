@@ -1,5 +1,6 @@
 const Ball = require("../models/Ball");
 const Match = require("../models/Match");
+const { broadcastBall } = require("./websocketService");
 
 const MATCH_ID = "demo";
 const INTERVAL = 3000;
@@ -71,6 +72,8 @@ const simulateBall = async () => {
       `Runs: ${ball.runs + ball.extras} | ` +
       `Wicket: ${ball.isWicket}`,
   );
+
+  broadcastBall(ball.toObject());
 
   return ball;
 };
