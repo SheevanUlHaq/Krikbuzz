@@ -1,114 +1,444 @@
-import { useEffect, useRef, useState } from "react";
-import connectToLiveMatch from "../services/liveMatchService";
+import {notifyWicket} from "../services/wickets";
+import {Stats} from "./MatchExtras";
+import { useEffect, useState } from "react";
+import { RefreshCw, Send, Trophy, Crosshair } from "lucide-react";
+import connect, { request } from "../services/liveMatchService";
+import AskMatch from "./AskMatch";
+import Scorecard, { Outcome } from "./Scorecard";
 
-const LiveMatch = () => {
-  const [balls, setBalls] = useState([]);
-  const [connection, setConnection] = useState("Connecting");
+function mergeMessages(rows, incoming) {
+  return Array.from(
+    new Map([...rows, ...incoming].map((m) => [m.id, m])).values(),
+  )
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+    .slice(-50);
+}
 
-  const lastSeqRef = useRef(0);
-
-  useEffect(() => {
-    let ws;
-    let reconnectTimer;
-    let isActive = true;
-
-    const connect = () => {
-      if (!isActive) return;
-
-      setConnection("Connecting");
-
-      ws = connectToLiveMatch(
-        "demo",
-        lastSeqRef.current,
-        (newBall) => {
-          if (newBall.seq <= lastSeqRef.current) return;
-
-          lastSeqRef.current = newBall.seq;
-          setBalls((prev) => [...prev, newBall]);
-        },
-        setConnection,
-      );
-
-      ws.onclose = () => {
-        if (!isActive) return;
-
-        setConnection("Reconnecting");
-
-        reconnectTimer = setTimeout(connect, 2000);
-      };
-    };
-
-    connect();
-
-    return () => {
-      isActive = false;
-      clearTimeout(reconnectTimer);
-
-      if (ws) ws.close();
-    };
-  }, []);
-
+function Chat({ session, signIn, expire, path, messages, add }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(event) {
+    event.preventDefault();
+    if (!text.trim() || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const { message } = await request(path + "chat", { text }, session.token);
+      add((rows) => mergeMessages(rows, [message]));
+      setText("");
+    } catch (err) {
+      if (err.status === 401) expire();
+      else setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
-    <section className="rounded-xl border border-[#292E2B] bg-[#191C1B] p-5 text-white">
-      <div className="mb-5 flex items-center justify-between">
-        <div>
-          <h2 className="text-lg font-semibold">Live Match Feed</h2>
-          <p className="mt-1 text-sm text-gray-400">
-            India vs Australia · Demo Match
-          </p>
-        </div>
-
-        <span className="rounded-full bg-[#163C2D] px-3 py-1 text-xs text-[#4EDEA3]">
-          ● {connection}
-        </span>
-      </div>
-
-      <div className="space-y-2">
-        {balls.length === 0 ? (
-          <p className="py-6 text-center text-sm text-gray-400">
-            Waiting for live deliveries...
-          </p>
-        ) : (
-          balls
-            .slice(-15)
-            .reverse()
-            .map((ball) => (
-              <div
-                key={ball.seq}
-                className="flex items-center justify-between rounded-lg bg-[#1D201F] px-4 py-3"
-              >
-                <div>
-                  <p className="text-sm font-medium">
-                    Over {ball.over}.{ball.ballInOver}
-                  </p>
-                  <p className="text-xs text-gray-400">Ball #{ball.seq}</p>
-                </div>
-
-                <div className="flex items-center gap-3">
-                  <span className="text-sm text-gray-300">
-                    {ball.isWicket
-                      ? "Wicket"
-                      : `${ball.runs + ball.extras} runs`}
-                  </span>
-
-                  <span
-                    className={`flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold ${
-                      ball.isWicket
-                        ? "bg-red-500/20 text-red-400"
-                        : [4, 6].includes(ball.runs)
-                          ? "bg-[#163C2D] text-[#4EDEA3]"
-                          : "bg-[#292E2B] text-white"
-                    }`}
-                  >
-                    {ball.isWicket ? "W" : ball.runs + ball.extras}
-                  </span>
-                </div>
-              </div>
-            ))
+    <div className="panel">
+      {session ? (
+        <form onSubmit={submit} className="flex gap-2">
+          <input
+            aria-label="Chat message"
+            placeholder="Share your take…"
+            value={text}
+            disabled={busy}
+            maxLength={500}
+            onChange={(e) => setText(e.target.value)}
+          />
+          <button
+            className="primary"
+            disabled={busy || !text.trim()}
+            aria-label="Send message"
+          >
+            {busy ? "Checking…" : <Send size={18} />}
+          </button>
+        </form>
+      ) : (
+        <button className="primary" onClick={signIn}>
+          Sign in to chat
+        </button>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <div aria-live="polite" className="max-h-96 overflow-auto">
+        {!messages.length && (
+          <p className="py-5">No messages yet. Start the conversation.</p>
         )}
+        {messages
+          .slice()
+          .reverse()
+          .map((m) => (
+            <div key={m.id} className="entry break-words">
+              <b className="accent">{m.userName}</b>
+              <p>{m.text}</p>
+            </div>
+          ))}
       </div>
+    </div>
+  );
+}
+
+function Predictions({ session, signIn, expire, path, score, refresh }) {
+  const [choice, choose] = useState(null);
+  const [mine, save] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const over = score?.nextOver;
+  const innings = score?.innings;
+  const bucket =
+    choice?.over === over && choice?.innings === innings ? choice?.bucket : "";
+  const token = session?.token;
+  useEffect(() => {
+    let active = true;
+    if (token)
+      request(path + "predictions/me", null, token)
+        .then((data) => {
+          if (active) save(data.predictions);
+        })
+        .catch(() => {
+          if (active) setError("Could not refresh your picks.");
+        });
+    return () => {
+      active = false;
+    };
+  }, [path, token, refresh]);
+  const pick = mine.find((p) => p.innings === innings && p.over === over);
+  async function send() {
+    if (!session) return signIn();
+    setBusy(true);
+    setError("");
+    try {
+      const { prediction } = await request(
+        path + "predictions",
+        { innings, over, bucket,cycle:score.cycle },
+        token,
+      );
+      save((rows) => [
+        prediction,
+        ...rows.filter((p) => p._id !== prediction._id),
+      ]);
+    } catch (err) {
+      if (err.status === 401) expire();
+      else setError(err.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="card panel" id="predict">
+      <h2>
+        <Crosshair />
+        Predict the over
+      </h2>
+      {over == null ? (
+        <p className="mt-3">
+          {score?.status === "completed"
+            ? "Match complete. Predictions are closed."
+            : "No upcoming over available."}
+        </p>
+      ) : (
+        <>
+          <p className="mt-3">
+            How many runs in over <b className="accent">{over + 1}</b>?
+          </p>
+          <div className="ranges">
+            {["0-5", "6-10", "11+"].map((b) => (
+              <button
+                key={b}
+                aria-pressed={(pick?.bucket || bucket) === b}
+                disabled={!!pick || busy}
+                onClick={() => choose({ bucket: b, over, innings })}
+              >
+                {b.replace("-", "–")}
+              </button>
+            ))}
+          </div>
+          <button
+            className="primary w-full"
+            onClick={send}
+            disabled={busy || !!pick || (!!session && !bucket)}
+          >
+            {busy
+              ? "Saving…"
+              : pick
+                ? "Prediction saved"
+                : session
+                  ? "Lock prediction"
+                  : "Sign in to predict"}
+          </button>
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+      <p className="hint">Exact +10 pts · Adjacent +3 pts</p>
+      {mine.length > 0 && (
+        <details>
+          <summary>Your picks ({mine.length})</summary>
+          {mine.map((p) => (
+            <p key={p._id} className="row py-1">
+              Inn {p.innings} · Over {p.over + 1} · {p.bucket}
+              <b>
+                {p.scored
+                  ? "+" + p.points
+                  : p.innings < innings || score.status === "completed"
+                    ? "Unscored"
+                    : "Pending"}
+              </b>
+            </p>
+          ))}
+        </details>
+      )}
     </section>
   );
-};
+}
 
-export default LiveMatch;
+export default function LiveMatch({
+  match,
+  section,
+  navigate,
+  session,
+  signIn,
+  expire,
+}) {
+  const path = "matches/" + encodeURIComponent(match.matchId) + "/";
+  const [balls, setBalls] = useState([]);
+  const [score, setScore] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [board, setBoard] = useState(null);
+  const [connection, status] = useState("Connecting");
+  const [error, setError] = useState("");
+  const [refresh, reload] = useState(0);
+  const [rankingRefresh, refreshRankings] = useState(0);
+  const tab = ["ask", "chat"].includes(section) ? section : "feed";
+  useEffect(() => {
+    let active = true,
+      seq = 0,
+      ws,
+      retry,
+      debounce,
+      version = 0;
+    function remember(data){
+      setScore(data);
+      try{localStorage.setItem("lastScore",JSON.stringify({score:data, match, time:Date.now()}));}catch{ /* Storage disabled */ }
+    }
+    async function sync() {
+      const id = ++version;
+      try {
+        const data = await request(path + "scoreboard");
+        if (active && id === version) {
+          remember(data);
+          setError("");
+        }
+      } catch {
+        if (active && id === version) setError("Scoreboard unavailable.");
+      }
+    }
+    function start() {
+      let live=false;
+      ws = connect(
+        match.matchId,
+        seq,
+        (ball) => {
+          if (!active || ball.seq <= seq) return;
+          if(live && ball.seq>seq+1){ws.close();return;}
+          seq = ball.seq;
+          if(live)notifyWicket(ball);
+          setBalls((rows) => [...(rows.at(-1)?.cycle===ball.cycle ? rows.slice(-14):[]), ball]);
+          clearTimeout(debounce);
+          debounce = setTimeout(sync, 120);
+        },
+        (state) => {
+          if (!active) return;
+          live=state==="Live";status(state);
+          if (state === "Live") {
+            if (seq) sync();
+            request(path + "chat")
+              .then((data) => {
+                if (active)
+                  setMessages((rows) => mergeMessages(rows, data.messages));
+              })
+              .catch(() => {
+                if (active) setError("Chat history unavailable.");
+              });
+          }
+        },
+        (event) => {
+          if (active)
+            setBalls((rows) =>
+              rows.map((b) =>
+                b.seq === event.seq
+                  ? { ...b, commentary: event.commentary }
+                  : b,
+              ),
+            );
+        },
+        (message) => {
+          if (active) setMessages((rows) => mergeMessages(rows, [message]));
+        },
+      );
+      ws.onclose = () => {
+        if (active) {
+          status(navigator.onLine?"Reconnecting":"Offline");
+          retry = setTimeout(start, 2000);
+        }
+      };
+    }
+    // Only the first visit needs a recent window. Reconnects always replay every gap.
+    request(path+"scoreboard").then(data=>{
+      if(!active)return;
+      remember(data);
+      seq=Math.max(0,(data.latestSeq || 0)-15);
+    }).catch(()=>{if(active)sync();}).finally(()=>{if(active)start();});
+    function offline(){status("Offline");ws?.close();}
+    window.addEventListener("offline",offline);
+    const fallback = setInterval(() => {
+      if (ws?.readyState !== WebSocket.OPEN) sync();
+    }, 10000);
+    return () => {
+      active = false;
+      window.removeEventListener("offline",offline);
+      clearTimeout(retry);
+      clearTimeout(debounce);
+      clearInterval(fallback);
+      ws?.close();
+    };
+  }, [path, match, refresh]);
+  const round = [
+    score?.cycle,
+    score?.innings,
+    score?.nextOver,
+    score?.status,
+    score?.overs.split(".")[0],
+    refresh,
+    rankingRefresh,
+  ].join("-");
+  useEffect(() => {
+    let active = true;
+    request(path + "leaderboard")
+      .then((data) => {
+        if (active) setBoard(data.leaderboard);
+      })
+      .catch(() => {
+        if (active) setBoard(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [path, round]);
+  return (
+    <>
+      {error && (
+        <p role="alert">
+          {error}{" "}
+          <button
+            onClick={() => {
+              setBalls([]);
+              reload((n) => n + 1);
+            }}
+          >
+            Retry
+          </button>
+        </p>
+      )}
+      {score ? (
+        <Scorecard token={session?.token} {...{ match, score, balls, connection }} />
+      ) : (
+        <p role="status">Loading scoreboard…</p>
+      )}
+      <div className="columns">
+        <div className="grid min-w-0 gap-5"><section className="card" id="activity">
+          <div className="tabs">
+            {[
+              ["feed", "Ball by ball"],
+              ["chat", "Fan chat"],
+              ["ask", "Ask the Match"],
+            ].map(([id, label]) => (
+              <button
+                key={id}
+                aria-pressed={id === tab}
+                onClick={() => navigate(id)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <div hidden={tab !== "ask"}>
+            <AskMatch key={score?.cycle} path={path} />
+          </div>
+          <div hidden={tab !== "chat"}>
+            <Chat
+              {...{ session, signIn, expire, path, messages }}
+              add={setMessages}
+            />
+          </div>
+          {tab === "feed" && (
+            <div className="panel feed" tabIndex={0} aria-label="Latest deliveries">
+              {!balls.length && <p className="py-5">Waiting for deliveries…</p>}
+              {balls
+                .slice()
+                .reverse()
+                .map((b) => (
+                  <div key={b.seq} className="delivery entry">
+                    <span>
+                      {b.over}.{b.ballInOver}
+                    </span>
+                    <Outcome ball={b} />
+                    <div>
+                      <h3>
+                        {b.bowler} to {b.batter} <span>· Inn {b.innings}</span>
+                      </h3>
+                      <p>
+                        {b.commentary ||
+                          (b.isWicket ? "Wicket" : b.runs + b.extras + " runs")}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          )}
+        </section>
+        {score && <Stats score={score}/>}</div>
+        <div className="grid gap-5">
+          <Predictions
+            key={(session?.user.id || "guest")+":"+score?.cycle}
+            {...{ session, signIn, expire, path, score }}
+            refresh={round}
+          />
+          <section className="card panel" id="ranking">
+            <div className="row">
+              <h2>
+                <Trophy />
+                Leaderboard
+              </h2>
+              <button
+                aria-label="Refresh leaderboard"
+                onClick={() => refreshRankings((n) => n + 1)}
+              >
+                <RefreshCw size={16} />
+              </button>
+            </div>
+            {!board?.length ? (
+              <p className="mt-4">
+                {board === false
+                  ? "Unable to load rankings."
+                  : board
+                    ? "Rankings appear after the first predicted over finishes."
+                    : "Loading rankings…"}
+              </p>
+            ) : (
+              <ol>
+                {board.map((user, i) => (
+                  <li key={user.userId} className="row entry">
+                    <span className="truncate">
+                      {i + 1}. {user.name}
+                    </span>
+                    <b className="accent shrink-0">{user.points} pts</b>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </section>
+        </div>
+      </div>
+    </>
+  );
+}

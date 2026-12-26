@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 
 const ballSchema = new mongoose.Schema(
   {
+    cycle: {type:Number,default:1,min:1},
     matchId: {
       type: String,
       required: true,
@@ -89,6 +90,7 @@ const ballSchema = new mongoose.Schema(
 // Every sequence number must be unique within a match.
 ballSchema.index({ matchId: 1, seq: 1 }, { unique: true });
 
+ballSchema.index({matchId:1,cycle:1,innings:1,seq:1});
 const Ball = mongoose.model("Ball", ballSchema);
 
 module.exports = Ball;

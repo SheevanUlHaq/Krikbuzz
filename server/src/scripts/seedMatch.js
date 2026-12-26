@@ -32,7 +32,7 @@ const seedMatch = async () => {
     console.log("Demo match ready:");
     console.log(match);
   } catch (error) {
-    console.error("Error creating demo match:", error);
+    console.error("Error creating demo match:", error.name);
   } finally {
     await mongoose.disconnect();
   }

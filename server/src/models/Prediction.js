@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 
 const predictionSchema = new mongoose.Schema(
   {
+    cycle: {type:Number,default:1,min:1},
     matchId: {
       type: String,
       required: true,
@@ -23,7 +24,9 @@ const predictionSchema = new mongoose.Schema(
     over: {
       type: Number,
       required: true,
-      min: 1,
+      min: 0,
+      max: 19,
+      validate: Number.isInteger,
     },
 
     bucket: {
@@ -50,10 +53,11 @@ const predictionSchema = new mongoose.Schema(
 
 // One prediction per fan per over per match and innings.
 predictionSchema.index(
-  { matchId: 1, userId: 1, innings: 1, over: 1 },
+  { matchId: 1, cycle: 1, userId: 1, innings: 1, over: 1 },
   { unique: true },
 );
 
+predictionSchema.index({ matchId: 1, scored: 1, innings: 1, over: 1 });
 const Prediction = mongoose.model("Prediction", predictionSchema);
 
 module.exports = Prediction;

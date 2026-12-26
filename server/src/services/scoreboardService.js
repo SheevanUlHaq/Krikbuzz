@@ -1,7 +1,7 @@
-const Ball = require("../models/Ball");
+const { getInningsStats } = require("./inningsService");
 const Match = require("../models/Match");
 
-const getScoreboard = async (matchId) => {
+const calculate = async (matchId) => {
   // Find the match
   const match = await Match.findOne({ matchId });
 
@@ -11,38 +11,16 @@ const getScoreboard = async (matchId) => {
 
   const innings = match.currentInnings;
 
-  // Calculate statistics from stored deliveries
-  const result = await Ball.aggregate([
-    {
-      $match: {
-        matchId,
-        innings,
-      },
-    },
-    {
-      $group: {
-        _id: null,
-
-        totalRuns: {
-          $sum: { $add: ["$runs", "$extras"] },
-        },
-
-        wickets: {
-          $sum: { $cond: ["$isWicket", 1, 0] },
-        },
-
-        legalBalls: {
-          $sum: { $cond: ["$isLegal", 1, 0] },
-        },
-      },
-    },
-  ]);
-
-  const stats = result[0] || {
-    totalRuns: 0,
-    wickets: 0,
-    legalBalls: 0,
-  };
+  const history=[];
+  let lastOver = -1;
+  const stats = await getInningsStats(match, (ball) => {
+    lastOver = ball.over;
+    history.push(ball);
+  });
+  const first =
+    innings === 2
+      ? await getInningsStats({ matchId, cycle:match.cycle,currentInnings: 1, target: null })
+      : null;
 
   // Convert legal balls into cricket overs
   const completedOvers = Math.floor(stats.legalBalls / 6);
@@ -58,7 +36,21 @@ const getScoreboard = async (matchId) => {
 
   return {
     matchId,
+    cycle:match.cycle,
+    previousResult:match.previousResult,
+    summary:match.summary,
+    ...require("./players").figures(history),
+    latestSeq:history.at(-1)?.seq ?? (await require("../models/Ball").findOne({matchId}).sort({seq:-1}))?.seq ?? 0,
+    nextOver:
+      match.status === "live" && !stats.finished && lastOver < 19
+        ? lastOver + 1
+        : null,
+    first,
     innings,
+    status: match.status,
+    target: match.target,
+    winner: match.winner,
+    result: match.result,
     battingTeam: match.battingTeam,
     bowlingTeam: match.bowlingTeam,
     runs: stats.totalRuns,
@@ -68,4 +60,13 @@ const getScoreboard = async (matchId) => {
   };
 };
 
+// Concurrent viewers requesting the same snapshot share one DB read.
+const pending = new Map();
+function getScoreboard(matchId) {
+ if(!pending.has(matchId)){
+  const read=calculate(matchId).finally(()=>pending.delete(matchId));
+  pending.set(matchId,read);
+ }
+ return pending.get(matchId);
+}
 module.exports = { getScoreboard };

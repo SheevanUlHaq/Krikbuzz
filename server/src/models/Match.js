@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 
 const matchSchema = new mongoose.Schema(
   {
+    cycle: {type:Number,default:1,min:1},
     matchId: {
       type: String,
       required: true,
@@ -34,6 +35,12 @@ const matchSchema = new mongoose.Schema(
       enum: [1, 2],
       default: 1,
     },
+
+    previousResult: String,
+    summary: {type:[String],default:[]},
+    target: { type: Number, min: 1, default: null },
+    winner: { type: String, default: null },
+    result: { type: String, enum: ["win", "tie"], default: null },
 
     battingTeam: {
       type: String,

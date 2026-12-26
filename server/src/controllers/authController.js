@@ -12,12 +12,12 @@ const generateToken = (userId) => {
 // Register a new fan
 const signup = async (req, res) => {
   try {
-    const { name, email, password } = req.body;
+    const { name, email, password } = req.body || {};
 
     // Check required fields
-    if (!name || !email || !password) {
+    if (typeof name!=="string" || !name.trim() || name.length>60 || typeof email!=="string" || !/^\S+@\S+\.\S+$/.test(email.trim()) || typeof password!=="string" || Buffer.byteLength(password)>72) {
       return res.status(400).json({
-        message: "Name, email and password are required",
+        message: "Enter a name (up to 60 characters), valid email and password (up to 72 bytes)",
       });
     }
 
@@ -67,7 +67,7 @@ const signup = async (req, res) => {
       });
     }
 
-    console.error("Signup error:", error);
+    console.error("Signup error:", error.name);
 
     return res.status(500).json({
       message: "Server error during signup",
@@ -77,10 +77,10 @@ const signup = async (req, res) => {
 
 const login = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body || {};
 
     // Check required fields
-    if (!email || !password) {
+    if (typeof email!=="string" || !email.trim() || typeof password!=="string" || !password) {
       return res.status(400).json({
         message: "Email and password are required",
       });
@@ -120,7 +120,7 @@ const login = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error("Login error:", error);
+    console.error("Login error:", error.name);
 
     return res.status(500).json({
       message: "Server error during login",
