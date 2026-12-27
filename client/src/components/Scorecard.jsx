@@ -73,13 +73,15 @@ export default function Scorecard({ match, score: s, balls, connection, token })
   const left = Math.max(0, 120 - overs * 6 - ballsInOver);
   return (
     <>
-      <div className="row mb-4">
+      <div className="row mb-4 flex-wrap gap-2">
         <h1>Match centre</h1>
-        <div className="flex items-center gap-4"><WicketAlerts matchId={match.matchId} token={token}/><span className="connection" role="status">
+        <div className="flex items-center flex-wrap gap-3"><WicketAlerts matchId={match.matchId} token={token}/><span className="connection" data-state={connection} role="status">
           <Radio size={16} />
-          {connection === "Live" ? "Connected" : connection}
+          {connection === "Live" ? "Connected" : connection === "Syncing" ? "Syncing deliveries…" : connection}
         </span></div>
       </div>
+      {connection === "Reconnecting" && <p className="network-note">Reconnecting… Missed deliveries will replay automatically.</p>}
+      {connection === "Offline" && <p className="network-note">Offline · Showing the last saved score.</p>}
       <section className="hero card" aria-label="Scoreboard">
         <div className="meta">
           <strong className={s.status}>{connection==="Offline"?"Offline":s.status}</strong> T20 · Simulated · Game {s.cycle||1}{" "}

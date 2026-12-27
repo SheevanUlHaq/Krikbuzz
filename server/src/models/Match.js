@@ -38,6 +38,8 @@ const matchSchema = new mongoose.Schema(
 
     previousResult: String,
     summary: {type:[String],default:[]},
+    aiSummary: {type:Boolean, default:false},
+    summaryCycle: Number,
     target: { type: Number, min: 1, default: null },
     winner: { type: String, default: null },
     result: { type: String, enum: ["win", "tie"], default: null },

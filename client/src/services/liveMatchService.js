@@ -26,6 +26,7 @@ const connectToLiveMatch = (
   onStatus,
   onCommentary,
   onChat,
+  onSummary,
 ) => {
   const ws = new WebSocket(
     `${import.meta.env.VITE_WS_URL || apiOrigin.replace(/^http/, "ws")}/ws?matchId=${encodeURIComponent(matchId)}&since=${since}&ready=1`,
@@ -41,6 +42,8 @@ const connectToLiveMatch = (
     if(message.type==="ready")onStatus("Live");
     else if (message.type === "ball") {
       onBall(message.ball);
+    } else if (message.type === "summary") {
+      onSummary?.();
     } else if (message.type === "chat") {
       onChat(message.message);
     } else if (message.type === "commentary") {

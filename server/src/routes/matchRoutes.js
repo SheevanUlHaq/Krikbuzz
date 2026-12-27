@@ -20,6 +20,7 @@ router.get("/", getMatches);
 const push=require("../services/push");
 router.get("/:id/push-key",(req,res)=>res.json({key:push.key()}));
 router.post("/:id/push",protect,push.register);
+router.post("/:id/push/remove",protect,push.unregister);
 router.post("/:id/ask", askMatch);
 router.post("/:id/chat", protect, postChat);
 router.get("/:id/chat", getChat);

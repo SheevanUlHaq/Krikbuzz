@@ -17,9 +17,9 @@ module.exports = async (req, res) => {
     }, 2100).unref();
   }
   try {
-    const answer = await ask(req.params.id, question);
-    if (answer === null) return res.status(404).json({ message: "Match not found" });
-    return res.json({ answer });
+    const result = await ask(req.params.id, question);
+    if (result === null) return res.status(404).json({ message: "Match not found" });
+    return res.json(result);
   } catch {
     return res.status(500).json({ message: "Could not load match data." });
   }

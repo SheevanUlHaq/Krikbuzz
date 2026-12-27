@@ -9,10 +9,12 @@ export async function enablePush(matchId,token){
  await request(path+"push",sub.toJSON(),token);
  return true;
 }
-export async function disablePush(){
+export async function disablePush(matchId,token){
  if(!navigator.serviceWorker?.controller)return;
  const sub=await (await navigator.serviceWorker.ready).pushManager?.getSubscription();
- if(sub)await sub.unsubscribe();
+ if(!sub)return;
+ if(token)await request("matches/"+encodeURIComponent(matchId)+"/push/remove",{endpoint:sub.endpoint},token);
+ if(!await sub.unsubscribe())throw new Error("Subscription still active");
 }
 export function notifyWicket(ball){
  if(!ball.isWicket || localStorage.getItem("wickets:"+ball.matchId)!=="on" || window.Notification?.permission!=="granted")return;

@@ -23,6 +23,13 @@ async function register(req,res){
  await Subscription.updateOne({endpoint},{$set:{keys,userId,matchId:req.params.id}},{upsert:true});
  res.json({enabled:true});
 }
+async function unregister(req,res){
+ const endpoint=req.body?.endpoint;
+ if(typeof endpoint!=="string" || !validEndpoint(endpoint))
+   return res.status(400).json({message:"Invalid subscription"});
+ await Subscription.deleteOne({userId:req.user._id,matchId:req.params.id,endpoint});
+ res.json({enabled:false});
+}
 async function notify(ball){
  if(!ball.isWicket || !config())return;
  const payload=JSON.stringify({body:ball.bowler+" dismisses "+ball.batter+" at "+ball.over+"."+ball.ballInOver,tag:ball.matchId+"-"+ball.seq});
@@ -33,4 +40,4 @@ async function notify(ball){
   }catch(e){if([404,410].includes(e.statusCode))await Subscription.deleteOne({_id:sub._id});}
  }
 }
-module.exports={register,notify,validEndpoint,key:()=>config()?process.env.VAPID_PUBLIC_KEY:null};
+module.exports={register,unregister,notify,validEndpoint,key:()=>config()?process.env.VAPID_PUBLIC_KEY:null};

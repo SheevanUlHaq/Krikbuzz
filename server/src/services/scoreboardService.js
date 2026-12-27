@@ -39,6 +39,11 @@ const calculate = async (matchId) => {
     cycle:match.cycle,
     previousResult:match.previousResult,
     summary:match.summary,
+    aiSummary:match.aiSummary,
+    summaryCycle:match.summaryCycle,
+    previousOver: history.filter(b => b.over === completedOvers - 1)
+      .map(({seq, over, ballInOver, runs, extras, extraType, isWicket, isLegal}) =>
+        ({seq, over, ballInOver, runs, extras, extraType, isWicket, isLegal})),
     ...require("./players").figures(history),
     latestSeq:history.at(-1)?.seq ?? (await require("../models/Ball").findOne({matchId}).sort({seq:-1}))?.seq ?? 0,
     nextOver:

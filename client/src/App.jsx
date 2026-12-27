@@ -184,13 +184,13 @@ export default function App() {
               onClick={() => navigate(id)}
             >
               <Icon size={19} />
-              <span className="hidden lg:inline">{label}</span>
+              <span className="hidden lg:inline">{id==="predict" && session?.user.role==="admin" ? "Simulator" : label}</span>
               <span className="lg:hidden">
                 {
                   {
                     overview: "Home",
                     feed: "Feed",
-                    predict: "Predict",
+                    predict: session?.user.role==="admin" ? "Admin" : "Predict",
                     ranking: "Ranks",
                     chat: "Chat",
                     ask: "Ask",

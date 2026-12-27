@@ -1,7 +1,7 @@
 import {notifyWicket} from "../services/wickets";
-import {Stats} from "./MatchExtras";
+import {Stats, Highlights, Simulator} from "./MatchExtras";
 import { useEffect, useState } from "react";
-import { RefreshCw, Send, Trophy, Crosshair } from "lucide-react";
+import { RefreshCw, Send, Trophy, Crosshair, ShieldCheck, Sparkles } from "lucide-react";
 import connect, { request } from "../services/liveMatchService";
 import AskMatch from "./AskMatch";
 import Scorecard, { Outcome } from "./Scorecard";
@@ -36,6 +36,7 @@ function Chat({ session, signIn, expire, path, messages, add }) {
   }
   return (
     <div className="panel">
+      <div className="moderation"><ShieldCheck size={16}/> AI-moderated chat</div>
       {session ? (
         <form onSubmit={submit} className="flex gap-2">
           <input
@@ -170,13 +171,18 @@ function Predictions({ session, signIn, expire, path, score, refresh }) {
       )}
       {error && <p role="alert">{error}</p>}
       <p className="hint">Exact +10 pts · Adjacent +3 pts</p>
-      {mine.length > 0 && (
-        <details>
-          <summary>Your picks ({mine.length})</summary>
+      {session && (
+        <section className="my-picks">
+          <div className="row">
+            <h3>Your picks ({mine.length})</h3>
+            <b className="accent">{mine.reduce((sum,p) => sum + (p.scored ? p.points : 0), 0)} pts</b>
+          </div>
+          {!mine.length && <p>Your picks for this game will appear here.</p>}
+          <div className="pick-list">
           {mine.map((p) => (
             <p key={p._id} className="row py-1">
               Inn {p.innings} · Over {p.over + 1} · {p.bucket}
-              <b>
+              <b className={p.scored ? "accent" : ""}>
                 {p.scored
                   ? "+" + p.points
                   : p.innings < innings || score.status === "completed"
@@ -185,7 +191,8 @@ function Predictions({ session, signIn, expire, path, score, refresh }) {
               </b>
             </p>
           ))}
-        </details>
+          </div>
+        </section>
       )}
     </section>
   );
@@ -233,6 +240,9 @@ export default function LiveMatch({
       }
     }
     function start() {
+      if (ws && ws.readyState !== WebSocket.CLOSED) return;
+      if (!navigator.onLine) { status("Offline"); return; }
+      status(seq ? "Reconnecting" : "Connecting");
       let live=false;
       ws = connect(
         match.matchId,
@@ -266,7 +276,7 @@ export default function LiveMatch({
             setBalls((rows) =>
               rows.map((b) =>
                 b.seq === event.seq
-                  ? { ...b, commentary: event.commentary }
+                  ? { ...b, commentary: event.commentary, aiCommentary: event.aiCommentary }
                   : b,
               ),
             );
@@ -274,11 +284,12 @@ export default function LiveMatch({
         (message) => {
           if (active) setMessages((rows) => mergeMessages(rows, [message]));
         },
+        () => { if (active) sync(); },
       );
       ws.onclose = () => {
         if (active) {
           status(navigator.onLine?"Reconnecting":"Offline");
-          retry = setTimeout(start, 2000);
+          if (navigator.onLine) retry = setTimeout(start, 2000);
         }
       };
     }
@@ -288,14 +299,20 @@ export default function LiveMatch({
       remember(data);
       seq=Math.max(0,(data.latestSeq || 0)-15);
     }).catch(()=>{if(active)sync();}).finally(()=>{if(active)start();});
-    function offline(){status("Offline");ws?.close();}
+    function offline(){clearTimeout(retry);status("Offline");ws?.close();}
+    function online(){
+      clearTimeout(retry);
+      start();
+    }
     window.addEventListener("offline",offline);
+    window.addEventListener("online",online);
     const fallback = setInterval(() => {
       if (ws?.readyState !== WebSocket.OPEN) sync();
     }, 10000);
     return () => {
       active = false;
       window.removeEventListener("offline",offline);
+      window.removeEventListener("online",online);
       clearTimeout(retry);
       clearTimeout(debounce);
       clearInterval(fallback);
@@ -362,7 +379,7 @@ export default function LiveMatch({
             ))}
           </div>
           <div hidden={tab !== "ask"}>
-            <AskMatch key={score?.cycle} path={path} />
+            <AskMatch key={score?.cycle} path={path} active={tab==="ask"} score={score} balls={balls} connection={connection} />
           </div>
           <div hidden={tab !== "chat"}>
             <Chat
@@ -386,6 +403,7 @@ export default function LiveMatch({
                       <h3>
                         {b.bowler} to {b.batter} <span>· Inn {b.innings}</span>
                       </h3>
+                      {b.aiCommentary && <small className="ai-label"><Sparkles size={13}/> AI commentary</small>}
                       <p>
                         {b.commentary ||
                           (b.isWicket ? "Wicket" : b.runs + b.extras + " runs")}
@@ -396,13 +414,16 @@ export default function LiveMatch({
             </div>
           )}
         </section>
+        {score?.summary?.length > 0 && <Highlights score={score}/>}
         {score && <Stats score={score}/>}</div>
         <div className="grid gap-5">
+          {session?.user.role === "admin" ?
+            <Simulator {...{session, path, expire, score, connection}}/> :
           <Predictions
             key={(session?.user.id || "guest")+":"+score?.cycle}
             {...{ session, signIn, expire, path, score }}
             refresh={round}
-          />
+          />}
           <section className="card panel" id="ranking">
             <div className="row">
               <h2>

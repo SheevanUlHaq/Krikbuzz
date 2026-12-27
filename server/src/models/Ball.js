@@ -77,6 +77,7 @@ const ballSchema = new mongoose.Schema(
       default: null,
     },
 
+    aiCommentary: { type: Boolean, default: false },
     commentary: {
       type: String,
       default: "",

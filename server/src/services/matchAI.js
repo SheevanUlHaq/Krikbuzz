@@ -35,9 +35,9 @@ async function enrich(ball, publish) {
     if(!lead)return;
     const commentary=lead+" "+ball.commentary;
     const result = await Ball.updateOne(
-      { _id: ball._id, commentary: ball.commentary }, { $set: { commentary } }
+      { _id: ball._id, commentary: ball.commentary }, { $set: { commentary, aiCommentary: true } }
     );
-    if (result.modifiedCount) publish(ball.matchId, { type: "commentary", seq: ball.seq, commentary });
+    if (result.modifiedCount) publish(ball.matchId, { type: "commentary", seq: ball.seq, commentary, aiCommentary: true });
   } catch {
     retryAt = Date.now() + 60000;
   }
@@ -73,9 +73,9 @@ async function ask(matchId, question) {
       key = keys.find(k => patterns[k].test(question));
     }
   }
-  if (!keys.includes(key)) return unavailable;
+  if (!keys.includes(key)) return {answer: unavailable};
   const current=await Match.findOne({matchId});
-  if(!current || current.cycle!==match.cycle || current.currentInnings!==match.currentInnings)return "The innings changed. Please ask again.";
+  if(!current || current.cycle!==match.cycle || current.currentInnings!==match.currentInnings)return {answer:"The innings changed. Please ask again."};
   const balls = [];
   const stats = await getInningsStats(match, ball => balls.push(ball));
   const { totalRuns, wickets, legalBalls } = stats;
@@ -97,7 +97,7 @@ async function ask(matchId, question) {
     result: match.status !== "completed" ? "The match has not finished." :
       match.result === "tie" ? "The match was tied." : `${match.winner} won.`,
   };
-  return answers[key];
+  return {answer: answers[key], kind: answers[key] === unavailable ? null : key};
 }
 
 module.exports = { describe, enrich, ask };

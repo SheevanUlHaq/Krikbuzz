@@ -568,7 +568,36 @@ dialog input {
 .figures td,.figures th{padding:10px 0;border-bottom:1px solid var(--line)}
 .figures thead{color:var(--muted)}
 .figures .chip{padding:6px 10px}
-.highlights summary{color:var(--green)}
+.ai-label, .moderation, .connection {
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  color:var(--green);
+  font-weight:600;
+}
+.ai-label, .connection {
+  padding:4px 9px;
+  background:#203a30;
+  border-radius:20px;
+  font-size:12px;
+}
+.delivery .ai-label { margin:0 0 5px; }
+.moderation { margin-bottom:14px; font-size:14px; }
+.connection:not([data-state="Live"]), .network-note {
+  color:#ffda96;
+  background:#382f21;
+}
+.connection:not([data-state="Live"]) svg { color:inherit; }
+.network-note { margin-bottom:12px; padding:10px 14px; border-radius:10px; }
+.my-picks { margin-top:16px; padding-top:14px; border-top:1px solid var(--line); }
+.my-picks > .row { margin-bottom:8px; }
+.pick-list { max-height:138px; overflow:auto; }
+.pick-list p { padding:8px 0; gap:8px; }
+.pick-list p + p { border-top:1px solid var(--line); }
+.innings-recap { background:linear-gradient(115deg,#152d24,#171c19); }
+.innings-recap ul { margin-top:14px; display:grid; gap:8px; }
+.innings-recap li { display:flex; gap:12px; font-size:15px; line-height:1.5; }
+.innings-recap li::before { content:""; flex:none; width:6px; height:6px; border-radius:50%; background:var(--green); margin-top:8px; }
 .feed{max-height:480px;overflow:auto}
 @media(max-width:550px){
 .alert-toggle{font-size:0;gap:0}

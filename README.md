@@ -81,6 +81,7 @@ Append these paths to `/api/matches/:id`, substituting `demo` for `:id`.
 | POST /simulate | Admin only. Advances one delivery and returns `{ball}` |
 | GET /push-key | Returns the public push key when configured |
 | POST /push | Signed in. Register a browser subscription containing endpoint and keys |
+| POST /push/remove | Signed in. Remove the signed-in fan's subscription for this match using `{endpoint}` |
 
 Connect to `ws://localhost:5000/ws?matchId=demo&since=42`. Save the last applied sequence and reconnect with that value. Each delivery has the shape `{"type":"ball","seq":43,"ball":{...}}`. Add `&ready=1` for a ready event after replay. Chat, commentary and summary events are separate from the ball sequence.
 
@@ -99,12 +100,14 @@ npm --prefix client run build
 node server/src/scripts/checkLive.js http://localhost:5000
 ```
 
-| Area | Local results, 26 December 2026 |
+| Area | Local results through 27 December 2026 |
 | --- | --- |
-| M1–M6 | 20 backend tests passed with zero skips, including auth, innings, replay, predictions, chat and AI safeguards |
-| Realtime | Earlier local run delivered four balls to 50 clients each, worst measured latency 5 ms. Ordered HTTP and socket replay passed |
+| M1–M6 | 22 backend tests passed with zero skips, including auth, innings, replay, predictions, chat, alert removal and delayed highlights |
+| Realtime | Four balls reached 50 clients each, worst measured latency 6 ms. Ordered HTTP and socket replay passed |
 | M7 | Lint and production build passed. Chrome checks at 1400 and 375 px found no horizontal overflow. Checked dialog focus, Escape, loading and retry states, login, predictions, chat and Q&A |
-| Optional features | Local Redis relay across two processes and offline scorecard reload passed. Summary validation tested with mocked AI. Real push delivery and microphone input remain unverified |
+| Optional features | Local Redis relay across two processes and offline scorecard reload passed. Chrome passed foreground alert toggling and simulated dictation including cancellation. Real background delivery and physical microphone input remain unverified |
+
+For background wicket alerts, configure all three VAPID settings, open the production build over HTTPS or localhost, sign in and enable alerts. Confirm that the label says **Background alerts on**. Without background push, **While open only** means live wicket notifications depend on an open, connected page.
 
 To repeat the offline check, build the client, start the primary with `SERVE_CLIENT=true`, allow its browser origin and open the server URL. Wait for a delivery and service worker activation, then go offline and reload. Look for **Offline snapshot** and a saved score. The service worker runs in production builds on localhost or HTTPS.
 

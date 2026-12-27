@@ -34,6 +34,7 @@ test("Ask returns recorded statistics and handles unavailable data", async t => 
   assert.equal((await post("score", "missing")).status, 404);
   assert.match(await query("previous over"), /9 in over 1/);
   intent = "recent";
+  assert.equal((await (await post("Recap the last few deliveries")).json()).kind, "recent");
   assert.match(await query("last five balls"), /^0.3 Wicket!.*1.1 Six!/);
   intent = "India scored 999";
   assert.match(await query("highest scorer"), /can’t determine/);
@@ -67,5 +68,7 @@ test("only grounded commentary is persisted and published", async t => {
   assert.equal(update.mock.callCount(), 1);
   assert.equal(publish.mock.callCount(), 1);
   assert.equal(publish.mock.calls[0].arguments[1].commentary, "What a hit! Six!");
+  assert.equal(publish.mock.calls[0].arguments[1].aiCommentary,true);
+  assert.equal(update.mock.calls[0].arguments[1].$set.aiCommentary,true);
   assert.equal(ball.commentary, "Six!");
 });
